@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Full Class Subnetting Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050510; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #canvas-container { width: 100vw; height: 100vh; display: block; }
+        
+        /* Custom Scrollbar for the panel */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1a1a2e; }
+        ::-webkit-scrollbar-thumb { background: #4f46e5; border-radius: 3px; }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .cyber-input {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid #4f46e5;
+            color: #fff;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px #4f46e5;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- UI Overlay -->
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none flex flex-col md:flex-row">
+        
+        <!-- Controls Panel (Left) -->
+        <div class="pointer-events-auto w-full md:w-96 h-auto md:h-full glass-panel p-6 overflow-y-auto text-white flex flex-col gap-6 transition-all duration-300 transform" id="controlPanel">
+            
+            <div class="mb-2">
+                <h1 class="text-2xl font-bold text-indigo-400"><i class="fa-solid fa-network-wired"></i> Full-Class Subnetting</h1>
+                <p class="text-xs text-gray-400 mt-1">Simulating Network Segments from /8 (Class A) to /30 (P2P)</p>
+            </div>
+
+            <!-- Conceptual Explainer -->
+            <div class="bg-indigo-900/30 border-l-4 border-indigo-500 p-3 rounded text-sm">
+                <p class="font-semibold text-indigo-300 mb-1">Technical Logic:</p>
+                <p id="analogyText" class="text-gray-300 text-xs leading-relaxed">
+                    Analyzing subnet mask impact on host bits across all octets...
+                </p>
+            </div>
+
+            <!-- Input Section -->
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Base Network IP (Starts Class A)</label>
+                    <input type="text" id="baseIp" value="10.0.0.0" class="cyber-input w-full p-2 rounded font-mono text-center tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-end mb-2">
+                        <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">CIDR Notation (Network Bits)</label>
+                        <span id="cidrDisplay" class="text-xl font-bold text-indigo-400 font-mono">/8</span>
+                    </div>
+                    <input type="range" id="cidrSlider" min="8" max="30" step="1" value="8">
+                    <div class="flex justify-between text-[10px] text-gray-500 mt-1 font-mono">
+                        <span>/8 (Class A)</span>
+                        <span>/30 (P2P)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-slate-800/50 p-3 rounded border border-slate-700">
+                    <div class="text-gray-400 text-xs uppercase">Total Subnets (From /8)</div>
+                    <div id="subnetCount" class="text-xl font-bold text-white">1</div>
+                </div>
+                <div class="bg-slate-800/50 p-3 rounded border border-slate-700">
+                    <div class="text-gray-400 text-xs uppercase">Usable Hosts/Net</div>
+                    <div id="hostsPerSubnet" class="text-xl font-bold text-emerald-400">16,777,214</div>
+                </div>
+                <div class="col-span-2 bg-slate-800/50 p-3 rounded border border-slate-700">
+                    <div class="text-gray-400 text-xs uppercase">Subnet Mask</div>
+                    <div id="subnetMask" class="text-lg font-mono text-orange-400">255.0.0.0</div>
+                </div>
+            </div>
+
+            <!-- Generated Subnets List -->
+            <div class="flex-grow flex flex-col min-h-[200px]">
+                <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 sticky top-0">Address Table (Showing First 5)</div>
+                <div id="subnetList" class="flex-grow overflow-y-auto space-y-2 pr-2 font-mono text-xs">
+                    <!-- Dynamic List Items Here -->
+                </div>
+            </div>
+            
+            <div class="text-[10px] text-gray-500 text-center">
+                Rotate: Drag | Zoom: Scroll | Pan: Right Click
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- Networking Logic ---
+
+        class SubnetLogic {
+            constructor() {
+                // The absolute base network for this simulation is /8 (Class A)
+                this.baseCidr = 8;
+            }
+
+            ipToLong(ip) {
+                return ip.split('.').reduce((acc, octet) => (acc << 8) + parseInt(octet, 10), 0) >>> 0;
+            }
+
+            longToIp(long) {
+                return [
+                    (long >>> 24) & 0xFF,
+                    (long >>> 16) & 0xFF,
+                    (long >>> 8) & 0xFF,
+                    long & 0xFF
+                ].join('.');
+            }
+
+            getMask(cidr) {
+                return -1 << (32 - cidr);
+            }
+
+            calculate(baseIp, currentCidr) {
+                const baseLong = this.ipToLong(baseIp);
+                const maskLong = this.getMask(this.baseCidr); // The parent mask (e.g. /8)
+                const networkLong = baseLong & maskLong; // Normalize input to network address
+
+                const newMaskLong = this.getMask(currentCidr);
+                
+                // Calculate details
+                const hostBits = 32 - currentCidr;
+                const totalHosts = Math.pow(2, hostBits) - 2;
+                
+                // Number of subnets relative to the /8 base
+                const numSubnets = Math.pow(2, currentCidr - this.baseCidr); 
+                const blockSize = Math.pow(2, hostBits);
+
+                const subnets = [];
+                // Only generate a reasonable number of subnets (e.g., up to 65 for display)
+                const limit = Math.min(numSubnets, 65);
+
+                for (let i = 0; i < limit; i++) {
+                    const subnetNetAddr = networkLong + (i * blockSize);
+                    const broadcastAddr = subnetNetAddr + blockSize - 1;
+                    const firstUsable = subnetNetAddr + 1;
+                    const lastUsable = broadcastAddr - 1;
+                    
+                    // Handle edge cases where totalHosts is 0 (for /31, /32)
+                    const rangeString = totalHosts > 0 ? `${this.longToIp(firstUsable)} - ${this.longToIp(lastUsable)}` : 'N/A';
+
+                    subnets.push({
+                        id: i + 1,
+                        network: this.longToIp(subnetNetAddr),
+                        broadcast: this.longToIp(broadcastAddr),
+                        range: rangeString
+                    });
+                }
+
+                return {
+                    mask: this.longToIp(newMaskLong),
+                    hosts: totalHosts > 0 ? totalHosts : 0,
+                    count: numSubnets,
+                    subnets: subnets
+                };
+            }
+        }
+
+        // --- 3D Visualization Logic ---
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050510, 0.02);
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(20, 20, 30);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2; 
+
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0x404040, 2);
+        scene.add(ambientLight);
+        
+        const dirLight = new THREE.DirectionalLight(0x4f46e5, 2);
+        dirLight.position.set(10, 20, 10);
+        scene.add(dirLight);
+
+        const pointLight = new THREE.PointLight(0xff00ff, 1, 50);
+        pointLight.position.set(-10, 10, -10);
+        scene.add(pointLight);
+
+        // Floor Grid
+        const gridHelper = new THREE.GridHelper(100, 100, 0x1a1a2e, 0x0f172a);
+        scene.add(gridHelper);
+
+        // Group to hold our "Subnet Cubes"
+        const networkGroup = new THREE.Group();
+        scene.add(networkGroup);
+
+        function createSubnetBlocks(count, cidr) {
+            // Clear existing
+            while(networkGroup.children.length > 0){ 
+                networkGroup.remove(networkGroup.children[0]); 
+            }
+
+            // Cap count for visualization purposes (max 64 visible blocks)
+            const visCount = Math.min(count, 64);
+            
+            // Define grid layout based on visCount
+            const cols = Math.ceil(Math.sqrt(visCount));
+            const rows = Math.ceil(visCount / cols);
+            
+            // The total size remains fixed (16x16 units) to represent the /8 parent block.
+            const totalSize = 16; 
+            const gap = 0.5;
+            const cubeSize = (totalSize / cols) - gap;
+
+            const geometry = new THREE.BoxGeometry(cubeSize, cubeSize / 2, cubeSize);
+            
+            // Dynamic Material based on density (more segmentation -> brighter blue edge)
+            let edgeColor = new THREE.Color(0x00ffff);
+            if (cidr > 24) { edgeColor = new THREE.Color(0xff00ff); }
+            else if (cidr > 16) { edgeColor = new THREE.Color(0x00ff00); }
+
+            const material = new THREE.MeshPhysicalMaterial({
+                color: 0x4f46e5,
+                metalness: 0.2,
+                roughness: 0.1,
+                transmission: 0.6, 
+                opacity: 0.9,
+                transparent: true,
+            });
+
+            const edgeMaterial = new THREE.LineBasicMaterial({ color: edgeColor, linewidth: 2 });
+
+            let index = 0;
+            for(let x = 0; x < cols; x++) {
+                for(let z = 0; z < rows; z++) {
+                    if (index >= visCount) break;
+
+                    const cube = new THREE.Mesh(geometry, material);
+                    
+                    const edges = new THREE.EdgesGeometry(geometry);
+                    const line = new THREE.LineSegments(edges, edgeMaterial);
+                    cube.add(line);
+
+                    // Position
+                    const xPos = (x * (cubeSize + gap)) - (totalSize / 2) + (cubeSize/2);
+                    const zPos = (z * (cubeSize + gap)) - (totalSize / 2) + (cubeSize/2);
+                    
+                    cube.position.set(xPos, cubeSize/4, zPos); 
+                    
+                    // Animation: Scale up
+                    cube.scale.set(0.1, 0.1, 0.1);
+                    
+                    networkGroup.add(cube);
+                    index++;
+                }
+            }
+
+            // Inner animation loop for scaling effect
+            let scale = 0.1;
+            function animateEntrance() {
+                if(scale < 1) {
+                    scale += 0.05;
+                    networkGroup.children.forEach(child => {
+                        child.scale.set(scale, scale, scale);
+                    });
+                    requestAnimationFrame(animateEntrance);
+                }
+            }
+            animateEntrance();
+        }
+
+
+        // --- Interaction & Glue Logic ---
+
+        const calculator = new SubnetLogic();
+        const inputIp = document.getElementById('baseIp');
+        const slider = document.getElementById('cidrSlider');
+        const cidrDisplay = document.getElementById('cidrDisplay');
+        const subnetCountDisplay = document.getElementById('subnetCount');
+        const hostsDisplay = document.getElementById('hostsPerSubnet');
+        const maskDisplay = document.getElementById('subnetMask');
+        const listContainer = document.getElementById('subnetList');
+        const analogyText = document.getElementById('analogyText');
+
+        // Detailed Technical Logic for the full range
+        function getTechnicalExplanation(cidr, count, hosts) {
+            let explanation = `<strong class='text-indigo-400'>CIDR /${cidr} Selected.</strong><br>`;
+            let targetOctet = '';
+            let hostsString = hosts.toLocaleString();
+            let countString = count.toLocaleString();
+            let useCase = '';
+            let organization = '';
+
+            if (cidr >= 8 && cidr <= 15) {
+                // Class A Subnetting (2nd Octet)
+                targetOctet = 'the 2nd octet';
+                organization = 'Hyper-scale Technology, Global Tier-1 ISPs, or National Governments';
+                useCase = 'Creating core backbone networks and managing vast internal cloud infrastructures.';
+                explanation += `**Class A Network.** The Network is now defined by ${cidr} bits. We are borrowing bits from ${targetOctet}. This creates **${countString}** subnets. Each subnet still contains a massive **${hostsString}** usable hosts. This scale is suitable for **${organization}** and used for **${useCase}**.`;
+            } else if (cidr >= 16 && cidr <= 23) {
+                // Class B Subnetting (3rd Octet)
+                targetOctet = 'the 3rd octet';
+                organization = 'Large Enterprises, Regional Internet Service Providers (ISPs), or Universities';
+                useCase = 'Deploying large campus networks, managing medium-sized offices globally, or large-scale VPN deployments.';
+                explanation += `**Class B Network.** The transition past /16 means we are borrowing bits from ${targetOctet}. This provides a balance between a large number of subnets (up to **${countString}**) and a large number of hosts (up to **${hostsString}**) per segment. This balance is ideal for **${organization}** and their need for **${useCase}**.`;
+            } else if (cidr >= 24 && cidr <= 30) {
+                // Class C Subnetting (4th Octet)
+                targetOctet = 'the 4th octet';
+                
+                if (cidr === 24) {
+                    organization = 'Small Offices (SOHO) or Standard Local Area Networks (LANs)';
+                    useCase = 'Default network configuration, providing 254 hosts in a single broadcast domain.';
+                } else if (cidr >= 25 && cidr <= 26) {
+                    organization = 'Mid-sized Businesses or Dedicated Server Farms';
+                    useCase = 'Separating departments (e.g., HR/Sales) or isolating server and management networks via VLANs.';
+                } else if (cidr >= 27 && cidr <= 29) {
+                    organization = 'Small Retail Branches or Specialized Network Segments (VoIP/Security)';
+                    useCase = 'Subdividing small sites where host count is low, or allocating static blocks to customers (common for /29).';
+                } else if (cidr === 30) {
+                     organization = 'WAN Circuit Providers or Telecom Carriers';
+                    useCase = 'Dedicated Point-to-Point (P2P) links between two routing devices, minimizing wasted addresses.';
+                }
+
+                explanation += `**Class C Network.** The mask is now within ${targetOctet}, focusing on small, isolated segments. We maximize subnets (up to **${countString}**) at the cost of hosts (down to **${hostsString}** usable hosts). This is the preferred scale for **${organization}** to achieve **${useCase}**.`;
+            } else {
+                 explanation += "Initial state, representing the full 16.7 million IP space of a Class A network.";
+            }
+
+            return explanation;
+        }
+
+
+        function updateSimulation() {
+            const ip = inputIp.value;
+            const cidr = parseInt(slider.value);
+
+            // Validation basics
+            const ipRegex = /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+            if (!ipRegex.test(ip)) return; // Invalid IP, ignore
+
+            // Update UI Numbers
+            cidrDisplay.textContent = "/" + cidr;
+            const result = calculator.calculate(ip, cidr);
+
+            subnetCountDisplay.textContent = result.count.toLocaleString();
+            hostsDisplay.textContent = result.hosts.toLocaleString();
+            maskDisplay.textContent = result.mask;
+            analogyText.innerHTML = getTechnicalExplanation(cidr, result.count, result.hosts);
+
+            // Update 3D Scene - uses the actual count, but the function caps the visual blocks at 64
+            createSubnetBlocks(result.count, cidr);
+
+            // Update List (Show max 5 subnets for very large counts)
+            listContainer.innerHTML = '';
+            const listLimit = Math.min(result.subnets.length, 5); // Max 5 displayed
+            
+            for(let i = 0; i < listLimit; i++) {
+                const subnet = result.subnets[i];
+                const div = document.createElement('div');
+                div.className = "bg-black/40 p-2 rounded border-l-2 border-indigo-500 hover:bg-indigo-900/20 transition-colors group cursor-pointer";
+                div.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-indigo-300 group-hover:text-white">Subnet ${subnet.id}</span>
+                        <span class="text-gray-500 text-[10px]">${subnet.network}/${cidr}</span>
+                    </div>
+                    <div class="mt-1 flex justify-between text-gray-400 text-[10px]">
+                        <span>Range:</span>
+                        <span class="text-gray-300">${subnet.range}</span>
+                    </div>
+                `;
+                listContainer.appendChild(div);
+            }
+
+            if (result.count > listLimit) {
+                const div = document.createElement('div');
+                div.className = "text-center text-gray-500 text-xs mt-2";
+       
